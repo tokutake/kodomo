@@ -1,6 +1,6 @@
 import { audit } from "./audit";
 import { type Actor, requireLogin } from "./auth";
-import { now, q } from "./db";
+import { nextNumber, now, q } from "./db";
 import { bad, forbidden, notFound } from "./errors";
 import { mentions, notify } from "./notify";
 import { accessLevel, type Repo, requireRead, WRITE } from "./perm";
@@ -27,7 +27,7 @@ export function createIssue(actor: Actor, repo: Repo, a: { title?: string; body?
   requireRead(repo, actor);
   const title = (a.title ?? "").trim();
   if (!title) throw bad("タイトルが必要です");
-  const number = q.get<{ n: number }>("select coalesce(max(number),0)+1 n from issues where repo_id=?", repo.id)!.n;
+  const number = nextNumber(repo.id);
   const id = q.run("insert into issues(repo_id,number,title,body,author_id,author_kind,created_at,updated_at) values(?,?,?,?,?,?,?,?)",
     repo.id, number, title.slice(0, 200), (a.body ?? "").slice(0, 20000), actor.userId!, actor.kind, now(), now()).id;
   audit(actor, "issue.create", repo, `#${number}`);

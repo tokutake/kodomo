@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { listRepos, orgMembers, getAccount } from "@/lib/repos";
 import { Flash, getActor } from "@/lib/ui";
+import { starredBy } from "@/lib/stars";
 
 export default async function Profile({ params, searchParams }: { params: Promise<{ owner: string }>; searchParams: Promise<{ e?: string }> }) {
   const { owner } = await params;
@@ -10,6 +11,7 @@ export default async function Profile({ params, searchParams }: { params: Promis
   const a = await getActor();
   const repos = listRepos(a, { owner: acc.name });
   const members = acc.kind === "org" ? orgMembers(acc.name) : [];
+  const starred = acc.kind === "user" ? starredBy(acc.name, a) : [];
   const isOwner = members.some((m) => m.name === a.name && m.role === "owner") && a.kind === "human";
   return (
     <>
@@ -18,6 +20,13 @@ export default async function Profile({ params, searchParams }: { params: Promis
       <h2>リポジトリ</h2>
       <ul>{repos.map((r) => <li key={r.id}><a href={`/r/${r.owner}/${r.name}`}>{r.name}</a> <span className="muted">{r.description}</span></li>)}
         {!repos.length && <li className="muted">なし</li>}</ul>
+      {acc.kind === "user" && (
+        <>
+          <h2>スターしたリポジトリ</h2>
+          <ul>{starred.map((r) => <li key={r.id}><a href={`/r/${r.owner}/${r.name}`}>{r.owner}/{r.name}</a> <span className="muted">{r.description}</span></li>)}
+            {!starred.length && <li className="muted">なし</li>}</ul>
+        </>
+      )}
       {acc.kind === "org" && (
         <>
           <h2>メンバー</h2>

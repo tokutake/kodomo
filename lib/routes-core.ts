@@ -1,14 +1,14 @@
 import type { Route } from "./api";
 import { auditForRepo } from "./audit";
 import {
-  createSession, createToken, deleteToken, destroySession, listTokens, parseCookies, requireHuman, requireLogin,
+  createSession, createToken, parseScope, deleteToken, destroySession, listTokens, parseCookies, requireHuman, requireLogin,
   SESSION_COOKIE, signup, verifyLogin,
 } from "./auth";
 import { SECURE_COOKIE } from "./config";
 import { bad } from "./errors";
-import { requireAdmin } from "./perm";
+import { accessLevel, READ, requireAdmin } from "./perm";
 import {
-  addCollaborator, addProtection, createOrg, createRepo, deleteRepo, forkRepo, listCollaborators, listProtection,
+  addCollaborator, addProtection, getRepo, createOrg, createRepo, deleteRepo, forkRepo, listCollaborators, listProtection,
   listRepos, mustRepo, removeCollaborator, removeOrgMember, removeProtection, renameRepo, type Repo, setOrgMember,
   updateSettings,
 } from "./repos";
@@ -41,9 +41,16 @@ export const coreRoutes: Route[] = [
 
   ["POST", /^\/tokens$/, (c) => {
     const kind = c.body.kind === "agent" ? "agent" : "human";
-    const t = createToken(c.actor, String(c.body.name ?? ""), kind);
+    const ids = parseScope(c.body.repos).map((full) => {
+      const [o, n] = full.split("/");
+      const r = o && n ? getRepo(o, n) : undefined;
+      // 自分が読めるリポジトリだけを対象にできる（読めないものは存在を明かさない）
+      if (!r || accessLevel(r, c.actor) < READ) throw bad(`リポジトリ ${full} が見つかりません`);
+      return r.id;
+    });
+    const t = createToken(c.actor, String(c.body.name ?? ""), kind, ids);
     // 発行直後の1回だけ表示する
-    return c.form ? { text: `トークン（再表示できません。今すぐ保存してください）:\n${t}\n`, status: 201 } : { json: { token: t, kind }, status: 201 };
+    return c.form ? { text: `トークン（再表示できません。今すぐ保存してください）:\n${t}\n`, status: 201 } : { json: { token: t, kind, repos: ids.length ? parseScope(c.body.repos) : null }, status: 201 };
   }],
   ["GET", /^\/tokens$/, (c) => { requireHuman(c.actor); return { json: listTokens(c.actor) }; }],
   ["DELETE", new RegExp(`^/tokens/${S}$`), (c) => { deleteToken(c.actor, Number(c.m[0])); return { to: "/settings" }; }],

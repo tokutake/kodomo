@@ -73,7 +73,37 @@ CREATE INDEX IF NOT EXISTS ci_sha ON ci_runs(repo_id, sha);
 CREATE TABLE IF NOT EXISTS webhooks(
   id INTEGER PRIMARY KEY, repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
   url TEXT NOT NULL, secret TEXT NOT NULL DEFAULT '', events TEXT NOT NULL DEFAULT 'push,pull_request,issues');
+CREATE TABLE IF NOT EXISTS labels(
+  id INTEGER PRIMARY KEY, repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE, color TEXT NOT NULL DEFAULT '8c959f', description TEXT NOT NULL DEFAULT '',
+  UNIQUE(repo_id,name));
+CREATE TABLE IF NOT EXISTS item_labels(
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE, number INTEGER NOT NULL,
+  label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE, PRIMARY KEY(repo_id,number,label_id));
+CREATE TABLE IF NOT EXISTS assignees(
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE, number INTEGER NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, PRIMARY KEY(repo_id,number,user_id));
+CREATE TABLE IF NOT EXISTS stars(
+  user_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE, ts INTEGER NOT NULL, PRIMARY KEY(user_id,repo_id));
+CREATE INDEX IF NOT EXISTS stars_repo ON stars(repo_id);
+CREATE TABLE IF NOT EXISTS releases(
+  id INTEGER PRIMARY KEY, repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+  tag TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', prerelease INTEGER NOT NULL DEFAULT 0,
+  author_id INTEGER, author_name TEXT NOT NULL, author_kind TEXT NOT NULL, created_at INTEGER NOT NULL,
+  UNIQUE(repo_id,tag));
 `;
+
+/** 既存の DB に後から足した列（CREATE TABLE IF NOT EXISTS では増えない） */
+const COLUMNS: [table: string, col: string, def: string][] = [
+  ["tokens", "scope", "TEXT NOT NULL DEFAULT ''"],
+];
+function migrate(d: DatabaseSync) {
+  for (const [t, c, def] of COLUMNS) {
+    const cols = d.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[];
+    if (!cols.some((x) => x.name === c)) d.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${def}`);
+  }
+}
 
 type G = typeof globalThis & { __kodomoDb?: DatabaseSync };
 
@@ -84,6 +114,7 @@ export function db(): DatabaseSync {
     const d = new DatabaseSync(DB_FILE);
     d.exec("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;");
     d.exec(SCHEMA);
+    migrate(d);
     g.__kodomoDb = d;
   }
   return g.__kodomoDb;
@@ -117,3 +148,9 @@ export function tx<T>(fn: () => T): T {
 }
 
 export const now = () => Math.floor(Date.now() / 1000);
+
+/** Issue と PR は GitHub と同じく番号を共有する（#N がどちらか一意に決まる） */
+export function nextNumber(repoId: number): number {
+  return q.get<{ n: number }>(
+    "select max(coalesce((select max(number) from issues where repo_id=?1),0), coalesce((select max(number) from prs where repo_id=?1),0))+1 n", repoId)!.n;
+}

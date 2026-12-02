@@ -3,10 +3,11 @@ import { browseRoutes } from "@/lib/routes-browse";
 import { collabRoutes } from "@/lib/routes-collab";
 import { coreRoutes } from "@/lib/routes-core";
 import { opsRoutes } from "@/lib/routes-ops";
+import { extraRoutes } from "@/lib/routes-extra";
 
 export const dynamic = "force-dynamic";
 
-const routes: Route[] = [...coreRoutes, ...browseRoutes, ...collabRoutes, ...opsRoutes];
+const routes: Route[] = [...coreRoutes, ...browseRoutes, ...collabRoutes, ...opsRoutes, ...extraRoutes];
 
 async function h(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   return dispatch(req, "/" + (await params).path.join("/"), routes);

@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { audit } from "./audit";
-import { type Actor, requireHuman, requireLogin, validateName } from "./auth";
+import { type Actor, requireHuman, requireLogin, requireUnscoped, validateName } from "./auth";
 import { CI_ALLOWED, DEFAULT_QUOTA_MB, REPOS_DIR } from "./config";
 import { now, q, tx } from "./db";
 import { bad, conflict, forbidden, notFound } from "./errors";
 import { git, validRef } from "./gitx";
 import { PRE_RECEIVE } from "./hook";
+import { seedLabels } from "./labels";
 import { ADMIN, accessLevel, READ, type Repo, requireAdmin, requireRead } from "./perm";
 
 export type { Repo };
@@ -62,6 +63,7 @@ export function syncGitConfig(r: Repo) {
 
 function ownerFor(actor: Actor, ownerName: string): { id: number; name: string } {
   requireHuman(actor);
+  requireUnscoped(actor);
   const o = q.get<{ id: number; name: string; kind: string }>("select id,name,kind from accounts where name=?", ownerName);
   if (!o) throw notFound("オーナーが見つかりません");
   if (o.kind === "user") {
@@ -88,6 +90,7 @@ export function createRepo(actor: Actor, a: { owner?: string; name: string; desc
   const id = tx(() => {
     const id = q.run("insert into repos(owner_id,name,description,visibility,created_at) values(?,?,?,?,?)", o.id, a.name, (a.description ?? "").slice(0, 500), vis, now()).id;
     q.run("insert into protected_branches(repo_id,pattern) values(?,?)", id, "main");
+    seedLabels(id);
     return id;
   });
   const r = getRepoById(id)!;
@@ -238,6 +241,7 @@ export function forkRepo(actor: Actor, src: Repo, a: { owner?: string; name?: st
       "insert into repos(owner_id,name,description,visibility,default_branch,fork_of,created_at) values(?,?,?,?,?,?,?)",
       o.id, name, src.description, "private", src.default_branch, src.id, now()).id;
     q.run("insert into protected_branches(repo_id,pattern) values(?,?)", id, src.default_branch);
+    seedLabels(id);
     return id;
   });
   const r = getRepoById(id)!;
@@ -249,6 +253,7 @@ export function forkRepo(actor: Actor, src: Repo, a: { owner?: string; name?: st
 // ---- 組織 ----
 export function createOrg(actor: Actor, name: string) {
   requireHuman(actor);
+  requireUnscoped(actor);
   validateName(name, "組織名");
   if (q.get("select 1 from accounts where name=?", name)) throw conflict("その名前は使われています");
   const id = tx(() => {
@@ -261,6 +266,7 @@ export function createOrg(actor: Actor, name: string) {
 }
 function mustOrgOwner(actor: Actor, org: string) {
   requireHuman(actor);
+  requireUnscoped(actor);
   const o = q.get<{ id: number }>("select id from accounts where name=? and kind='org'", org);
   if (!o) throw notFound("組織が見つかりません");
   const m = q.get<{ role: string }>("select role from org_members where org_id=? and user_id=?", o.id, actor.userId!);

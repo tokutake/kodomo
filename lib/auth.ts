@@ -9,6 +9,8 @@ export type Actor = {
   kind: ActorKind;
   via: "session" | "token" | "basic" | "internal" | "none";
   tokenId?: number;
+  /** リポジトリを限定したトークンの対象（repo id）。未設定なら全リポジトリ */
+  scope?: number[];
 };
 export const ANON: Actor = { userId: null, name: "anonymous", kind: "anon", via: "none" };
 export const SESSION_COOKIE = "kodomo_session";
@@ -81,16 +83,33 @@ export function destroySession(token: string) {
   q.run("delete from sessions where hash=?", sha(token));
 }
 
-export function createToken(actor: Actor, name: string, kind: "human" | "agent") {
+/** "alice/app, alice/lib" や ["alice/app"] を repo id の一覧にする。権限の確認は呼び出し側で */
+export function parseScope(v: unknown): string[] {
+  const xs = Array.isArray(v) ? v.map(String) : String(v ?? "").split(/[\s,]+/);
+  return [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
+}
+
+export function createToken(actor: Actor, name: string, kind: "human" | "agent", repoIds: number[] = []) {
   if (actor.kind !== "human" || !actor.userId) throw forbidden("トークンの発行は人のログイン状態で行います");
   if (actor.via === "token") throw forbidden("トークンでトークンは発行できません。パスワードかセッションで認証してください");
   if (!name.trim()) throw bad("トークンの名前が必要です");
+  if (repoIds.length > 50) throw bad("対象リポジトリは50個までです");
   const t = "kdm_" + rand(32);
-  q.run("insert into tokens(user_id,name,hash,kind,created_at) values(?,?,?,?,?)", actor.userId, name.trim().slice(0, 80), sha(t), kind, now());
+  const scope = repoIds.length ? `,${repoIds.join(",")},` : "";
+  q.run("insert into tokens(user_id,name,hash,kind,created_at,scope) values(?,?,?,?,?,?)", actor.userId, name.trim().slice(0, 80), sha(t), kind, now(), scope);
   return t;
 }
 export function listTokens(actor: Actor) {
-  return q.all("select id,name,kind,created_at,last_used from tokens where user_id=? order by id", actor.userId!);
+  return q.all<{ id: number; name: string; kind: string; created_at: number; last_used: number | null; scope: string }>(
+    "select id,name,kind,created_at,last_used,scope from tokens where user_id=? order by id", actor.userId!).map((t) => ({
+    ...t,
+    repos: t.scope ? t.scope.split(",").filter(Boolean).map((id) => q.get<{ n: string }>("select a.name||'/'||r.name n from repos r join accounts a on a.id=r.owner_id where r.id=?", Number(id))?.n ?? "（削除済み）") : null,
+    scope: undefined,
+  }));
+}
+/** リポジトリを限定したトークンでは、アカウント全体に関わる操作（作成・フォーク・組織）をさせない */
+export function requireUnscoped(a: Actor) {
+  if (a.scope) throw forbidden("リポジトリを限定したトークンでは、この操作はできません");
 }
 export function deleteToken(actor: Actor, id: number) {
   if (actor.kind !== "human") throw forbidden();
@@ -102,10 +121,12 @@ function userName(id: number): string {
 }
 
 function fromToken(t: string): Actor | null {
-  const row = q.get<{ id: number; user_id: number; kind: "human" | "agent" }>("select id,user_id,kind from tokens where hash=?", sha(t));
+  const row = q.get<{ id: number; user_id: number; kind: "human" | "agent"; scope: string }>("select id,user_id,kind,scope from tokens where hash=?", sha(t));
   if (!row) return null;
   q.run("update tokens set last_used=? where id=?", now(), row.id);
-  return { userId: row.user_id, name: userName(row.user_id), kind: row.kind, via: "token", tokenId: row.id };
+  const a: Actor = { userId: row.user_id, name: userName(row.user_id), kind: row.kind, via: "token", tokenId: row.id };
+  if (row.scope) a.scope = row.scope.split(",").filter(Boolean).map(Number);
+  return a;
 }
 
 export function parseCookies(h: string | null): Record<string, string> {

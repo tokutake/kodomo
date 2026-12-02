@@ -24,6 +24,8 @@ export function accessLevel(repo: Repo, actor: Actor): number {
       if (c) lvl = Math.max(lvl, c.role === "admin" ? ADMIN : c.role === "write" ? WRITE : READ);
     }
   }
+  // リポジトリを限定したトークンは、範囲外では匿名と同じ（公開リポジトリの読み取りのみ）
+  if (actor.scope && !actor.scope.includes(repo.id)) lvl = repo.visibility === "public" ? READ : 0;
   // AI エージェントは管理権限を持たない（上限は書き込み）
   if (actor.kind === "agent") lvl = Math.min(lvl, WRITE);
   return lvl;

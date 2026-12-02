@@ -155,18 +155,21 @@ try {
 
   // --- Issue ---
   const is1 = await api(B, "POST", "/repos/alice/app/issues", { title: "バグ報告", body: "見てください @alice" }, T(carol));
-  check("Issue作成", is1.status === 201 && is1.json.number === 1);
+  // Issue と PR は番号を共有する（GitHub と同じ）。PR の次の番号になる
+  const IN = is1.json.number;
+  const lastPr = (await api(B, "GET", "/repos/alice/app/pulls?state=merged")).json.map((p) => p.number);
+  check("Issue作成（PRと番号を共有）", is1.status === 201 && IN > Math.max(...lastPr));
   check("匿名はIssue作成不可", (await api(B, "POST", "/repos/alice/app/issues", { title: "x" })).status === 401);
-  check("Issueコメント", (await api(B, "POST", "/repos/alice/app/issues/1/comments", { body: "確認します" }, T(bob))).status === 200);
-  check("書き込み権限のあるbobはIssueを閉じられる", (await api(B, "POST", "/repos/alice/app/issues/1/close", {}, T(bob)) ).status === 200); // bob は書き込み権限あり
-  const dn = (await api(B, "GET", "/repos/alice/app/issues/1")).json;
+  check("Issueコメント", (await api(B, "POST", `/repos/alice/app/issues/${IN}/comments`, { body: "確認します" }, T(bob))).status === 200);
+  check("書き込み権限のあるbobはIssueを閉じられる", (await api(B, "POST", `/repos/alice/app/issues/${IN}/close`, {}, T(bob)) ).status === 200); // bob は書き込み権限あり
+  const dn = (await api(B, "GET", `/repos/alice/app/issues/${IN}`)).json;
   check("Issue詳細にコメントと状態", dn.state === "closed" && dn.comments.length === 1);
-  check("読み取りのみのcarolは他人のIssueを再オープンできる(作者)", (await api(B, "POST", "/repos/alice/app/issues/1/reopen", {}, T(carol))).status === 200);
+  check("読み取りのみのcarolは他人のIssueを再オープンできる(作者)", (await api(B, "POST", `/repos/alice/app/issues/${IN}/reopen`, {}, T(carol))).status === 200);
   check("Issueの一覧(open)", (await api(B, "GET", "/repos/alice/app/issues?state=open")).json.length === 1);
 
   // --- 通知 ---
   const n2 = (await api(B, "GET", "/notifications", undefined, T(alice))).json;
-  check("Issueメンション通知", n2.some((n) => n.text.includes("Issue #1")));
+  check("Issueメンション通知", n2.some((n) => n.text.includes(`Issue #${IN}`)));
   await api(B, "POST", "/notifications/read", {}, T(alice));
   check("既読化", (await api(B, "GET", "/notifications", undefined, T(alice))).json.every((n) => n.read === 1));
 

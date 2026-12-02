@@ -32,3 +32,17 @@ button.danger{background:#cf222e}button.plain{background:#f6f8fa;color:#1f2328;b
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .event{border-left:3px solid #d0d7de;padding:4px 12px;margin:12px 0}
 .event.context{border-color:#8250df}.event.review{border-color:#1a7f37}
+table.diff2{font-family:ui-monospace,monospace;font-size:.82em;border:1px solid #d0d7de;border-radius:6px}
+table.diff2 td{border:0;padding:0 8px;white-space:pre-wrap;word-break:break-all}
+table.diff2 td.ln{width:1%;text-align:right;color:#656d76;user-select:none;white-space:nowrap}
+table.diff2 tr.add td.code{background:#e6ffec}table.diff2 tr.del td.code{background:#ffebe9}
+table.diff2 tr.hunk td{color:#656d76;background:#f6f8fa}
+table.diff2 tr.file td{font-weight:700;background:#eaeef2;padding:6px 8px}
+table.diff2 tr.cm td{background:#fff;padding:8px;font-family:system-ui,sans-serif;white-space:normal}
+.lc{border:1px solid #d0d7de;border-radius:6px;padding:6px 10px;margin:4px 0}
+.reviews>div{margin:4px 0}
+.label{display:inline-block;padding:1px 8px;border-radius:12px;font-size:.8em;margin-right:4px;border:1px solid #0001}
+.side{border:1px solid #d0d7de;border-radius:8px;padding:8px 12px;margin-bottom:16px}
+.side h4{margin:4px 0}
+button.x{padding:0 4px;font-size:.8em;margin-left:2px}
+h1 .star{font-size:.5em;font-weight:400;margin-left:12px;vertical-align:middle}

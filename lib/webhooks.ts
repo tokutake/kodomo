@@ -11,7 +11,7 @@ import { bad, notFound } from "./errors";
 import type { Repo } from "./perm";
 import { requireAdmin } from "./perm";
 
-export const EVENTS = ["push", "pull_request", "issues"];
+export const EVENTS = ["push", "pull_request", "issues", "release"];
 const SYSTEM: Actor = { userId: null, name: "system", kind: "human", via: "none" };
 
 export function isPrivateAddr(ip: string): boolean {

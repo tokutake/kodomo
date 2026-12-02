@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 
 const safeHref = (u: string) => (/^(https?:|mailto:|\/|#)/i.test(u) ? u : undefined);
 
-function inline(s: string, key = "i"): ReactNode[] {
+function inline(s: string, key = "i", base?: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))/g;
+  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))|((?<![\w&/])#\d+\b)|((?<![\w@])@[A-Za-z0-9][A-Za-z0-9_-]{0,38})/g;
   let last = 0, n = 0, m: RegExpExecArray | null;
   while ((m = re.exec(s))) {
     if (m.index > last) out.push(s.slice(last, m.index));
@@ -12,6 +12,8 @@ function inline(s: string, key = "i"): ReactNode[] {
     if (t.startsWith("`")) out.push(<code key={k}>{t.slice(1, -1)}</code>);
     else if (t.startsWith("**")) out.push(<strong key={k}>{t.slice(2, -2)}</strong>);
     else if (t.startsWith("*")) out.push(<em key={k}>{t.slice(1, -1)}</em>);
+    else if (t.startsWith("#")) out.push(base ? <a key={k} href={`${base}/issues/${t.slice(1)}`}>{t}</a> : t);
+    else if (t.startsWith("@")) out.push(<a key={k} href={`/u/${t.slice(1)}`}>{t}</a>);
     else {
       const mm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(t)!;
       const href = safeHref(mm[2]);
@@ -24,7 +26,8 @@ function inline(s: string, key = "i"): ReactNode[] {
 }
 
 /** HTML を一切通さない最小限の Markdown 表示（React の要素だけを返す） */
-export function Markdown({ text }: { text: string }) {
+/** base（/r/owner/name）を渡すと #N が Issue / PR へのリンクになる */
+export function Markdown({ text, base }: { text: string; base?: string }) {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const out: ReactNode[] = [];
   let i = 0, k = 0;
@@ -39,26 +42,26 @@ export function Markdown({ text }: { text: string }) {
     } else if (/^#{1,6}\s/.test(l)) {
       const lvl = /^#+/.exec(l)![0].length;
       const Tag = `h${Math.min(lvl + 1, 6)}` as "h2";
-      out.push(<Tag key={k++}>{inline(l.replace(/^#+\s+/, ""))}</Tag>);
+      out.push(<Tag key={k++}>{inline(l.replace(/^#+\s+/, ""), "h", base)}</Tag>);
       i++;
     } else if (/^\s*[-*]\s+/.test(l)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*]\s+/, ""));
-      out.push(<ul key={k++}>{items.map((t, j) => <li key={j}>{inline(t, `l${j}`)}</li>)}</ul>);
+      out.push(<ul key={k++}>{items.map((t, j) => <li key={j}>{inline(t, `l${j}`, base)}</li>)}</ul>);
     } else if (/^\s*\d+\.\s+/.test(l)) {
       const items: string[] = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*\d+\.\s+/, ""));
-      out.push(<ol key={k++}>{items.map((t, j) => <li key={j}>{inline(t, `o${j}`)}</li>)}</ol>);
+      out.push(<ol key={k++}>{items.map((t, j) => <li key={j}>{inline(t, `o${j}`, base)}</li>)}</ol>);
     } else if (/^>\s?/.test(l)) {
       const buf: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
-      out.push(<blockquote key={k++}>{inline(buf.join(" "))}</blockquote>);
+      out.push(<blockquote key={k++}>{inline(buf.join(" "), "q", base)}</blockquote>);
     } else if (/^\s*$/.test(l)) {
       i++;
     } else {
       const buf: string[] = [];
       while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(```|#{1,6}\s|\s*[-*]\s+|\s*\d+\.\s+|>)/.test(lines[i])) buf.push(lines[i++]);
-      out.push(<p key={k++}>{inline(buf.join(" "))}</p>);
+      out.push(<p key={k++}>{inline(buf.join(" "), "p", base)}</p>);
     }
   }
   return <div className="md">{out}</div>;

@@ -69,10 +69,12 @@ try {
 
   // --- Issue ---
   r = await form("/api/repos/alice/app/issues", { title: "表示が崩れる", body: "本文", _back: "/r/alice/app/issues/new" }, { cookie: ck });
-  check("Issue作成 → Issueページ", r.loc === "/r/alice/app/issues/1");
-  check("Issueページ・一覧", (await page("/r/alice/app/issues/1", ck)).text.includes("表示が崩れる") && (await page("/r/alice/app/issues", ck)).text.includes("表示が崩れる"));
-  r = await form("/api/repos/alice/app/issues/1/comments", { body: "コメント", _back: "/r/alice/app/issues/1" }, { cookie: ck });
-  check("コメント投稿", r.status === 303 && (await page("/r/alice/app/issues/1", ck)).text.includes("コメント"));
+  const ip = /^\/r\/alice\/app\/issues\/(\d+)$/.exec(r.loc ?? "");
+  check("Issue作成 → Issueページ", !!ip);
+  const IU = ip ? ip[0] : "/r/alice/app/issues/0";
+  check("Issueページ・一覧", (await page(IU, ck)).text.includes("表示が崩れる") && (await page("/r/alice/app/issues", ck)).text.includes("表示が崩れる"));
+  r = await form(`/api${IU.replace("/r/", "/repos/")}/comments`, { body: "コメント", _back: IU }, { cookie: ck });
+  check("コメント投稿", r.status === 303 && (await page(IU, ck)).text.includes("コメント"));
 
   // --- 設定画面・各ページ ---
   const st = await page("/r/alice/app/settings", ck);
