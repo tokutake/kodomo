@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""kodomo: 試作。コミットに「意図」と「検証結果」を git notes で紐づける。
+
+使い方:
+  kodomo record [REV] --intent "何をしたいか" [--run "検証コマンド"] ...
+  kodomo log [-n N]
+  kodomo show [REV]
+
+データは refs/notes/kodomo に JSON で入る。共有するには:
+  git push origin refs/notes/kodomo
+"""
+import argparse
+import datetime
+import json
+import subprocess
+import sys
+
+NOTES_REF = "kodomo"
+
+
+def git(*args, check=True):
+    r = subprocess.run(["git", *args], capture_output=True, text=True)
+    if check and r.returncode != 0:
+        sys.exit(f"git {' '.join(args)} に失敗: {r.stderr.strip()}")
+    return r
+
+
+def resolve(rev):
+    return git("rev-parse", "--verify", f"{rev}^{{commit}}").stdout.strip()
+
+
+def read_note(commit):
+    r = git("notes", f"--ref={NOTES_REF}", "show", commit, check=False)
+    if r.returncode != 0:
+        return None
+    try:
+        return json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return None
+
+
+def write_note(commit, data):
+    payload = json.dumps(data, ensure_ascii=False)
+    git("notes", f"--ref={NOTES_REF}", "add", "-f", "-m", payload, commit)
+
+
+def status_of(note):
+    checks = note.get("checks", [])
+    if not checks:
+        return "-"
+    return "ok" if all(c["exit"] == 0 for c in checks) else "fail"
+
+
+def cmd_record(args):
+    commit = resolve(args.rev)
+    checks = []
+    for cmd in args.run or []:
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+        output = (r.stdout + r.stderr)[-500:]
+        checks.append({"command": cmd, "exit": r.returncode, "tail": output})
+    data = {
+        "intent": args.intent,
+        "checks": checks,
+        "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+    }
+    write_note(commit, data)
+    print(f"記録: {commit[:7]} {args.intent}")
+    for c in checks:
+        print(f"  検証 exit={c['exit']}: {c['command']}")
+
+
+def cmd_log(args):
+    r = git("log", f"-{args.n}", "--format=%H%x09%h%x09%s")
+    for line in r.stdout.splitlines():
+        full, short, subject = line.split("\t", 2)
+        note = read_note(full)
+        if note:
+            print(f"{short}  [{status_of(note)}]  {note['intent']}")
+        else:
+            print(f"{short}  [-]  {subject}  (意図なし)")
+
+
+def cmd_show(args):
+    commit = resolve(args.rev)
+    note = read_note(commit)
+    if not note:
+        print(f"{commit[:7]}: 記録なし")
+        return
+    print(f"commit: {commit}")
+    print(f"intent: {note['intent']}")
+    print(f"recorded_at: {note.get('recorded_at', '-')}")
+    print(f"status: {status_of(note)}")
+    for c in note.get("checks", []):
+        print(f"  - exit={c['exit']}: {c['command']}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="kodomo")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("record", help="コミットに意図と検証結果を記録")
+    p.add_argument("rev", nargs="?", default="HEAD")
+    p.add_argument("--intent", required=True)
+    p.add_argument("--run", action="append", help="検証コマンド（複数指定可）")
+    p.set_defaults(func=cmd_record)
+
+    p = sub.add_parser("log", help="履歴を意図付きで表示")
+    p.add_argument("-n", type=int, default=10)
+    p.set_defaults(func=cmd_log)
+
+    p = sub.add_parser("show", help="1コミットの記録を表示")
+    p.add_argument("rev", nargs="?", default="HEAD")
+    p.set_defaults(func=cmd_show)
+
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
