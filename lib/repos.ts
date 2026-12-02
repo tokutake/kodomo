@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { audit } from "./audit";
 import { type Actor, requireHuman, requireLogin, validateName } from "./auth";
-import { DEFAULT_QUOTA_MB, REPOS_DIR } from "./config";
+import { CI_ALLOWED, DEFAULT_QUOTA_MB, REPOS_DIR } from "./config";
 import { now, q, tx } from "./db";
 import { bad, conflict, forbidden, notFound } from "./errors";
 import { git, validRef } from "./gitx";
@@ -125,7 +125,10 @@ export function updateSettings(actor: Actor, r: Repo, s: Settings): Repo {
     add("default_branch", s.default_branch);
   }
   if (s.require_checks !== undefined) add("require_checks", truthy(s.require_checks) ? 1 : 0);
-  if (s.ci_enabled !== undefined) add("ci_enabled", truthy(s.ci_enabled) ? 1 : 0);
+  if (s.ci_enabled !== undefined) {
+    if (truthy(s.ci_enabled) && !CI_ALLOWED) throw bad("このサーバーでは CI が許可されていません（管理者が KODOMO_ALLOW_CI=1 で起動する必要があります）");
+    add("ci_enabled", truthy(s.ci_enabled) ? 1 : 0);
+  }
   if (s.required_approvals !== undefined) {
     const n = Number(s.required_approvals);
     if (!Number.isInteger(n) || n < 0 || n > 10) throw bad("必要な承認数は0〜10です");

@@ -4,7 +4,10 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 8000",
     "build": "next build",
-    "start": "next start -H 127.0.0.1 -p ${PORT:-8000}"
+    "start": "next start -H 127.0.0.1 -p ${PORT:-8000}",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "test": "bash tests/run.sh"
   },
   "dependencies": {
     "next": "^15",

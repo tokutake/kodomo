@@ -8,6 +8,7 @@ import { combined, commitStatus, ciStatus, noteStatus, readNote, type St } from 
 import { mentions, notify } from "./notify";
 import { accessLevel, ADMIN, READ, type Repo, requireRead, requireWrite, WRITE } from "./perm";
 import { getRepo, getRepoById, isProtected, repoDir } from "./repos";
+import { triggerCi } from "./ci";
 import { emit } from "./webhooks";
 
 export type Pr = {
@@ -98,6 +99,7 @@ export function syncPr(pr: Pr, base: Repo): Pr {
     q.run("update prs set head_sha=? where id=?", sha, pr.id);
     addEvent(pr, null, "push", { sha, body: `head が更新されました: ${sha.slice(0, 7)}（以前の承認は無効になります）` });
     const np = q.get<Pr>("select * from prs where id=?", pr.id)!;
+    if (pr.head_repo_id === base.id) triggerCi(base, sha);
     notify([pr.author_id, ...writers(base)], `PR #${pr.number} が更新されました: ${pr.title}`, prUrl(base, pr.number), null);
     return np;
   }
@@ -142,6 +144,7 @@ export function createPr(actor: Actor, base: Repo, a: NewPr): Pr {
   const pr = q.get<Pr>("select * from prs where id=?", id)!;
   addEvent(pr, actor, "opened", { sha, meta: intentHash(intent) });
   audit(actor, "pr.create", base, `#${number} ${a.head} -> ${baseBranch}`);
+  if (head.id === base.id) triggerCi(base, sha);
   const v = prVerification(pr, base);
   if (v.status === "fail") {
     // 検証が失敗している変更は、人のレビューには回さない（作者にだけ知らせる）
@@ -187,7 +190,8 @@ export function addReview(actor: Actor, base: Repo, pr: Pr, a: { state?: string;
   if (state !== "commented") {
     if (actor.kind !== "human") throw forbidden("承認・変更依頼は人のみ可能です。AI エージェントはコメントのみできます");
     requireWrite(base, actor);
-    if (state === "approved" && fresh.author_id === actor.userId) throw forbidden("自分の PR は承認できません");
+    // 自分の PR は承認できない。ただし AI エージェントが作った PR は、持ち主である人が承認できる
+    if (state === "approved" && fresh.author_id === actor.userId && fresh.author_kind !== "agent") throw forbidden("自分の PR は承認できません");
     const v = prVerification(fresh, base);
     if (v.status === "fail") throw conflict("検証が失敗している変更はレビューに回せません。先に検証を通してください");
   }
@@ -221,7 +225,7 @@ export function evaluate(pr: Pr, base: Repo) {
   const approvals: string[] = [], changes: string[] = [], stale: string[] = [];
   const ih = intentHash(pr.intent);
   for (const [uid, e] of latest) {
-    const eligible = e.actor_kind === "human" && accessLevel(base, { userId: uid, name: e.actor_name, kind: "human", via: "none" }) >= WRITE && uid !== pr.author_id;
+    const eligible = e.actor_kind === "human" && accessLevel(base, { userId: uid, name: e.actor_name, kind: "human", via: "none" }) >= WRITE && (uid !== pr.author_id || pr.author_kind === "agent");
     if (e.state === "changes_requested") changes.push(e.actor_name);
     else if (eligible) (e.sha === pr.head_sha && e.meta === ih ? approvals : stale).push(e.actor_name);
   }

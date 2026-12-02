@@ -1,5 +1,4 @@
 import { headers } from "next/headers";
-import type { ReactNode } from "react";
 import { ANON, type Actor, actorFromHeaders } from "./auth";
 
 export async function getActor(): Promise<Actor> {
@@ -13,20 +12,6 @@ export async function getActor(): Promise<Actor> {
 export function Flash({ e }: { e?: string | string[] }) {
   const m = Array.isArray(e) ? e[0] : e;
   return m ? <p className="flash">{m}</p> : null;
-}
-
-/** 状態変更はすべて /api への POST フォーム。back は失敗時に戻る先 */
-export function Form({ action, back, method, children, confirm }: {
-  action: string; back: string; method?: "DELETE" | "PATCH" | "PUT"; children: ReactNode; confirm?: string;
-}) {
-  return (
-    <form method="post" action={action} className="inline" onSubmit={undefined}>
-      {method ? <input type="hidden" name="_method" value={method} /> : null}
-      <input type="hidden" name="_back" value={back} />
-      {children}
-      {confirm ? <span className="muted"> </span> : null}
-    </form>
-  );
 }
 
 export function ago(ts: number): string {

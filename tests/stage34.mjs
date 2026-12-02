@@ -135,6 +135,7 @@ try {
   const ap = await api(B, "POST", "/repos/alice/app/pulls", { intent: "AIが依頼されたタスクを実装", head: "agent/task" }, { token: bot });
   check("AIがPR作成(author_kind=agent)", ap.status === 201 && ap.json.author_kind === "agent");
   await api(B, "POST", `/repos/alice/app/pulls/${ap.json.number}/context`, { kind: "instruction", body: "ユーザー指示: タスクXを実装" }, { token: bot });
+  check("AIが作ったPRは持ち主の人(alice)が承認できる", (await api(B, "POST", `/repos/alice/app/pulls/${ap.json.number}/reviews`, { state: "approved" }, T(alice))).status === 200);
   check("人が承認してマージできる", (await api(B, "POST", `/repos/alice/app/pulls/${ap.json.number}/reviews`, { state: "approved" }, T(bob))).status === 200);
   check("agent(=alice)の自己承認ではなくbob承認でaliceがマージ", (await api(B, "POST", `/repos/alice/app/pulls/${ap.json.number}/merge`, {}, T(alice))).status === 200);
 
