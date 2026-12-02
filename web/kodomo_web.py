@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""kodomo-web: 試作の読み取り専用ビューア。
+"""kodomo-web: 試作のホスティングとビューア。
 
-意図と検証結果を、差分より先に見せる。標準ライブラリのみ。
+- 保存: POST /api/repos でベアリポジトリを作る（name.git）
+- 送受信: /git/<name>.git を git http-backend 経由で提供（clone / push）
+- 閲覧: 意図と検証結果を差分より先に見せる
+
+標準ライブラリのみ。認証はまだなく、127.0.0.1 にのみ bind する。
 
 環境変数:
   KODOMO_REPOS  リポジトリを置いたディレクトリ（既定: ~/kodomo-repos）
@@ -17,7 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
 REPOS_DIR = os.environ.get("KODOMO_REPOS", os.path.expanduser("~/kodomo-repos"))
-NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
 MAX_DIFF_BYTES = 200_000
 
@@ -51,12 +55,87 @@ def git(repo, *args):
 def repo_path(name):
     if not NAME_RE.match(name):
         return None
-    p = os.path.join(REPOS_DIR, name)
-    if not os.path.isdir(p):
-        return None
-    if os.path.isdir(os.path.join(p, ".git")) or os.path.isfile(os.path.join(p, "HEAD")):
-        return p
+    for candidate in (name + ".git", name):
+        p = os.path.join(REPOS_DIR, candidate)
+        if os.path.isdir(os.path.join(p, ".git")) or os.path.isfile(os.path.join(p, "HEAD")):
+            return p
     return None
+
+
+def create_repo(name):
+    name = name.removesuffix(".git")
+    if not NAME_RE.match(name):
+        return 400, "名前が不正です（英数字で始まり、英数字 . _ - のみ）"
+    target = os.path.join(REPOS_DIR, name + ".git")
+    if os.path.exists(target):
+        return 409, "同じ名前のリポジトリがあります"
+    os.makedirs(REPOS_DIR, exist_ok=True)
+    r = subprocess.run(
+        ["git", "init", "--bare", "-q", "-b", "main", target], capture_output=True, text=True
+    )
+    if r.returncode != 0:
+        return 500, r.stderr.strip()
+    # 認証なしのプッシュを受け付ける（試作のため。127.0.0.1 にのみ bind している前提）
+    subprocess.run(["git", "-C", target, "config", "http.receivepack", "true"], check=True)
+    return 201, name
+
+
+def read_body(handler):
+    if handler.headers.get("Transfer-Encoding", "").lower() == "chunked":
+        data = b""
+        while True:
+            size = int(handler.rfile.readline().strip(), 16)
+            if size == 0:
+                handler.rfile.readline()
+                break
+            data += handler.rfile.read(size)
+            handler.rfile.readline()
+        return data
+    n = int(handler.headers.get("Content-Length") or 0)
+    return handler.rfile.read(n) if n else b""
+
+
+def serve_git(handler, method, subpath, query, body):
+    env = {
+        "GIT_PROJECT_ROOT": REPOS_DIR,
+        "GIT_HTTP_EXPORT_ALL": "1",
+        "GIT_HTTP_RECEIVE_PACK": "1",
+        "PATH_INFO": "/" + subpath,
+        "REQUEST_METHOD": method,
+        "QUERY_STRING": query,
+        "CONTENT_TYPE": handler.headers.get("Content-Type", ""),
+        "CONTENT_LENGTH": str(len(body)),
+        "REMOTE_ADDR": "127.0.0.1",
+        "PATH": os.environ.get("PATH", ""),
+    }
+    if handler.headers.get("Content-Encoding"):
+        env["HTTP_CONTENT_ENCODING"] = handler.headers["Content-Encoding"]
+    if handler.headers.get("Git-Protocol"):
+        env["GIT_PROTOCOL"] = handler.headers["Git-Protocol"]
+    # 作業ディレクトリを置き場に固定する。別のリポジトリの中で起動されても、そちらを拾わないため
+    r = subprocess.run(
+        ["git", "http-backend"], input=body, capture_output=True, env=env, cwd=REPOS_DIR
+    )
+    head, _, payload = r.stdout.partition(b"\r\n\r\n")
+    if not _:
+        head, _, payload = r.stdout.partition(b"\n\n")
+    status = 200
+    headers = []
+    for line in head.decode(errors="ignore").splitlines():
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        if k.lower() == "status":
+            status = int(v.strip().split()[0])
+        else:
+            headers.append((k.strip(), v.strip()))
+    handler.send_response(status)
+    for k, v in headers:
+        handler.send_header(k, v)
+    handler.send_header("Content-Length", str(len(payload)))
+    handler.end_headers()
+    if method != "HEAD":
+        handler.wfile.write(payload)
 
 
 def read_note(repo, sha):
@@ -88,7 +167,8 @@ def layout(title, body):
 def page_index():
     if not os.path.isdir(REPOS_DIR):
         return 200, layout("kodomo", f"<p>リポジトリ置き場が見つかりません: {esc(REPOS_DIR)}</p>")
-    names = sorted(n for n in os.listdir(REPOS_DIR) if repo_path(n))
+    bases = {e[:-4] if e.endswith(".git") else e for e in os.listdir(REPOS_DIR)}
+    names = sorted(n for n in bases if repo_path(n))
     items = "".join(f'<li><a href="/r/{esc(n)}">{esc(n)}</a></li>' for n in names) or "<li>リポジトリがありません</li>"
     return 200, layout("kodomo", f"<h1>リポジトリ</h1><ul>{items}</ul>")
 
@@ -178,20 +258,48 @@ def route(parts):
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        parts = [unquote(p) for p in self.path.split("?")[0].split("/") if p]
-        try:
-            status, body = route(parts)
-        except Exception as e:  # 試作のため、例外は画面に出す
-            status, body = 500, layout("error", f"<p>{esc(e)}</p>")
-        data = body.encode("utf-8")
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_HEAD(self):
+        self._dispatch("HEAD")
+
+    def _send(self, status, text, content_type):
+        data = text.encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
 
-    def do_POST(self):
-        self.send_error(405, "読み取り専用です")
+    def _dispatch(self, method):
+        raw_path, _, query = self.path.partition("?")
+        parts = [unquote(p) for p in raw_path.split("/") if p]
+        try:
+            body = read_body(self)
+            # Git の送受信（clone / fetch / push）
+            if parts[:1] == ["git"] and len(parts) >= 2 and repo_path(parts[1].removesuffix(".git")):
+                serve_git(self, method, "/".join(parts[1:]), query, body)
+                return
+            # リポジトリの作成
+            if method == "POST" and parts == ["api", "repos"]:
+                try:
+                    name = str(json.loads(body or b"{}").get("name", ""))
+                except json.JSONDecodeError:
+                    self._send(400, "JSON が不正です", "text/plain; charset=utf-8")
+                    return
+                status, msg = create_repo(name)
+                self._send(status, msg, "text/plain; charset=utf-8")
+                return
+            if method == "POST":
+                self._send(405, "許可されていない操作です", "text/plain; charset=utf-8")
+                return
+            status, page_body = route(parts)
+        except Exception as e:  # 試作のため、例外は画面に出す
+            status, page_body = 500, layout("error", f"<p>{esc(e)}</p>")
+        self._send(status, page_body, "text/html; charset=utf-8")
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.command, self.path))

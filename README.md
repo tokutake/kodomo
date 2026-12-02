@@ -34,6 +34,8 @@ KODOMO_REPOS=~/kodomo-repos PORT=8000 python3 web/kodomo_web.py
 # http://127.0.0.1:8000 を開く
 ```
 
-- 読み取り専用です。POST は受け付けません。
+- リポジトリ作成: `curl -X POST -H 'Content-Type: application/json' -d '{"name":"demo"}' http://127.0.0.1:8000/api/repos`
+- 送受信: `git clone http://127.0.0.1:8000/git/demo.git`、`git push origin main`
+- 認証はまだありません。127.0.0.1 にのみ bind しています。
 - 動作確認は `bash tests/web_smoke.sh` で行います。
 - 全体の構想と範囲は [docs/vision.md](docs/vision.md) にあります。

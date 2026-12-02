@@ -36,6 +36,23 @@ fetch "/r/demo/c/$SHA" | grep -q "2つ目のファイルを追加"
 fetch "/r/demo/c/$SHA" | grep -q "test -f b.txt"
 fetch "/r/demo/c/$SHA" | grep -q "b.txt"
 
+# 作成 → クローン → プッシュ → 閲覧 の一連の流れ
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    -d '{"name":"pushed"}' "http://127.0.0.1:$PORT/api/repos")" = "201" ]
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+    -d '{"name":"pushed"}' "http://127.0.0.1:$PORT/api/repos")" = "409" ]
+
+git clone -q "http://127.0.0.1:$PORT/git/pushed.git" "$TMP/clone" || { cat "$TMP/server.log" >&2; exit 1; }
+cd "$TMP/clone"
+git config user.name test
+git config user.email test@example.com
+echo hello > hello.txt && git add hello.txt && git commit -q -m "pushed commit"
+git push -q origin HEAD:main
+cd "$TMP/repos/demo"
+
+fetch "/r/pushed" | grep -q "pushed commit"
+fetch "/" | grep -q "pushed"
+
 # 不正な入力は通さない
 code_of() { curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT$1"; }
 [ "$(code_of '/r/..%2F..%2Fetc')" = "404" ]
