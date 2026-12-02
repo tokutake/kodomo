@@ -4,7 +4,6 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KODOMO="$ROOT/bin/kodomo"
-WEB="$ROOT/web/kodomo_web.py"
 TMP="$(mktemp -d)"
 PORT=18080
 SERVER_PID=""
@@ -20,9 +19,10 @@ echo two > b.txt && git add b.txt && git commit -q -m "second commit"
 SHA="$(git rev-parse HEAD)"
 "$KODOMO" record HEAD --intent "2つ目のファイルを追加" --run "test -f b.txt"
 
-KODOMO_REPOS="$TMP/repos" PORT=$PORT python3 "$WEB" >"$TMP/server.log" 2>&1 &
+[ -d "$ROOT/.next" ] || (cd "$ROOT" && npm run build >/dev/null 2>&1)
+(cd "$ROOT" && KODOMO_REPOS="$TMP/repos" PORT=$PORT exec node node_modules/next/dist/bin/next start -H 127.0.0.1 -p $PORT >"$TMP/server.log" 2>&1) &
 SERVER_PID=$!
-for _ in $(seq 1 50); do
+for _ in $(seq 1 100); do
   curl -fs "http://127.0.0.1:$PORT/" >/dev/null 2>&1 && break
   sleep 0.1
 done

@@ -1,0 +1,19 @@
+{
+  "name": "kodomo",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 8000",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p ${PORT:-8000}"
+  },
+  "dependencies": {
+    "next": "^15",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "typescript": "^5"
+  }
+}

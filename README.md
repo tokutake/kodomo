@@ -25,17 +25,18 @@ bin/kodomo show HEAD
 - 記録は `refs/notes/kodomo` に入ります。共有するには `git push origin refs/notes/kodomo` を実行します。
 - 動作確認は `bash tests/smoke.sh` で行います。
 
-## 試作: 読み取りビューア `web/kodomo_web.py`
+## ホスティング（Next.js）
 
-リポジトリ一覧、意図付きの履歴、意図カード付きの差分を見られます。標準ライブラリだけで動きます。
+リポジトリの作成、clone / push、意図付きの閲覧を提供する Next.js (App Router) アプリです。Git の送受信は `git http-backend` に任せています。
 
 ```sh
-KODOMO_REPOS=~/kodomo-repos PORT=8000 python3 web/kodomo_web.py
+npm install && npm run build
+KODOMO_REPOS=~/kodomo-repos PORT=8000 npm run start
 # http://127.0.0.1:8000 を開く
 ```
 
 - リポジトリ作成: `curl -X POST -H 'Content-Type: application/json' -d '{"name":"demo"}' http://127.0.0.1:8000/api/repos`
 - 送受信: `git clone http://127.0.0.1:8000/git/demo.git`、`git push origin main`
 - 認証はまだありません。127.0.0.1 にのみ bind しています。
-- 動作確認は `bash tests/web_smoke.sh` で行います。
+- 動作確認は `bash tests/web_smoke.sh` で行います（初回は自動でビルドします）。
 - 全体の構想と範囲は [docs/vision.md](docs/vision.md) にあります。

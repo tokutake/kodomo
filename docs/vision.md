@@ -7,8 +7,8 @@ GitHub の全機能を置き換えるのではなく、「AI と人が同じリ�
 | 部品 | 場所 | 内容 |
 |---|---|---|
 | 意図と検証の記録 | `bin/kodomo` | コミットに意図と検証結果を git notes で紐づける |
-| 保存と送受信 | `web/kodomo_web.py` | `POST /api/repos` でベアリポジトリを作成。`/git/<name>.git` で clone / push を受け付ける（git http-backend 経由） |
-| 閲覧 | `web/kodomo_web.py` | リポジトリ一覧、履歴（意図付き）、差分を意図カードの下に表示 |
+| 保存と送受信 | Next.js（`app/`、`lib/git.ts`） | `POST /api/repos` でベアリポジトリを作成。`/git/<name>.git` で clone / push を受け付ける（git http-backend 経由） |
+| 閲覧 | Next.js（`app/`、`lib/git.ts`） | リポジトリ一覧、履歴（意図付き）、差分を意図カードの下に表示 |
 
 ## まだ作っていないもの
 
