@@ -66,3 +66,9 @@ npm run build && npm test
 ```
 
 `tests/` に、認証・権限・保護ブランチ・閲覧・PR とレビュー（行コメント・取り下げ・リベース）・ラベル・スター・リリース・トークンのスコープ・AI 向けのゲート・CI・Webhook・SSH 転送・バックアップ・画面のフォーム操作の通しテストがあります。サーバーを実際に起動し、本物の `git` で clone / push して確かめます。
+
+`tests/browser.mjs` は Chromium（Playwright）で画面を実際にクリック・入力して確かめます（登録 → リポジトリ作成 → Issue・PR → 行コメント → 変更依頼と取り下げ → ラベル → リベースでマージ → スター → リリースとダウンロード、スマホ幅で横にはみ出さないこと、5xx や JS エラーが出ないこと）。Playwright が無い環境では skip します。スクリーンショットを残すには:
+
+```sh
+KODOMO_SHOTS=/tmp/shots node tests/browser.mjs
+```

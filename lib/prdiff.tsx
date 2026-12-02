@@ -10,7 +10,8 @@ export function parseDiff(text: string): Row[] {
   const rows: Row[] = [];
   let path = "", o = 0, n = 0, inHunk = false;
   for (const l of text.split("\n").slice(0, 6000)) {
-    if (l.startsWith("diff --git ")) { inHunk = false; rows.push({ kind: "meta", text: l, path }); continue; }
+    // ファイルの見出しは +++ の行で出すので、diff --git の行は表示しない
+    if (l.startsWith("diff --git ")) { inHunk = false; continue; }
     if (!inHunk && l.startsWith("--- ")) { if (l !== "--- /dev/null") path = l.slice(4).replace(/^a\//, ""); continue; }
     if (!inHunk && l.startsWith("+++ ")) {
       if (l !== "+++ /dev/null") path = l.slice(4).replace(/^b\//, "");
@@ -22,7 +23,9 @@ export function parseDiff(text: string): Row[] {
     if (!inHunk) { if (l.trim()) rows.push({ kind: "meta", text: l, path }); continue; }
     if (l.startsWith("+")) rows.push({ kind: "add", text: l, path, new: n++ });
     else if (l.startsWith("-")) rows.push({ kind: "del", text: l, path, old: o++ });
-    else if (l.startsWith(" ") || l === "") rows.push({ kind: "ctx", text: l, path, old: o++, new: n++ });
+    // 空の文脈行は " " で来る。本当に空の行は出力の末尾なので数えない
+    else if (l === "") continue;
+    else if (l.startsWith(" ")) rows.push({ kind: "ctx", text: l, path, old: o++, new: n++ });
     else rows.push({ kind: "meta", text: l, path });
   }
   return rows.filter((r) => r.kind !== "meta" || !/^(index |new file|deleted file|similarity|rename |old mode|new mode)/.test(r.text) );

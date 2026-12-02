@@ -46,3 +46,18 @@ table.diff2 tr.cm td{background:#fff;padding:8px;font-family:system-ui,sans-seri
 .side h4{margin:4px 0}
 button.x{padding:0 4px;font-size:.8em;margin-left:2px}
 h1 .star{font-size:.5em;font-weight:400;margin-left:12px;vertical-align:middle}
+/* スマホ幅: 横スクロールを出さない */
+img,pre,table{max-width:100%}
+pre{white-space:pre-wrap;word-break:break-all}
+td,th{overflow-wrap:anywhere}
+@media (max-width:700px){
+  header{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
+  header .sp{display:none}
+  header input{width:140px}
+  main{padding:0 16px;margin:16px auto}
+  nav.tabs{flex-wrap:wrap;gap:8px 14px}
+  .grid{grid-template-columns:1fr}
+  input:not([type]),input[type=text],input[type=password],select{max-width:100%;box-sizing:border-box}
+  td,th{padding:6px 4px}
+}
+code{overflow-wrap:anywhere}
