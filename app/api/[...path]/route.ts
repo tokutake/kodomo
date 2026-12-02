@@ -1,10 +1,11 @@
 import { dispatch, type Route } from "@/lib/api";
 import { browseRoutes } from "@/lib/routes-browse";
+import { collabRoutes } from "@/lib/routes-collab";
 import { coreRoutes } from "@/lib/routes-core";
 
 export const dynamic = "force-dynamic";
 
-const routes: Route[] = [...coreRoutes, ...browseRoutes];
+const routes: Route[] = [...coreRoutes, ...browseRoutes, ...collabRoutes];
 
 async function h(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   return dispatch(req, "/" + (await params).path.join("/"), routes);

@@ -1,6 +1,7 @@
 import { audit } from "./audit";
 import type { Actor } from "./auth";
 import type { Repo } from "./perm";
+import { syncPrsForPush } from "./prs";
 
 export type RefChange = { ref: string; old: string; new: string };
 const ZERO = "0".repeat(40);
@@ -16,4 +17,6 @@ export function diffRefs(before: Map<string, string>, after: Map<string, string>
 export async function afterPush(repo: Repo, actor: Actor, changes: RefChange[]) {
   if (!changes.length) return;
   audit(actor, "git.push", repo, changes.map((c) => `${c.ref} ${c.old.slice(0, 7)}->${c.new.slice(0, 7)}`).join(", "));
+  const branches = changes.filter((c) => c.ref.startsWith("refs/heads/") && c.new !== ZERO).map((c) => c.ref.slice(11));
+  if (branches.length) syncPrsForPush(repo, branches);
 }
